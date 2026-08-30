@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Liware Electron 文件同步</title>
+<style>
+body{font-family:sans-serif;max-width:640px;margin:0 auto;padding:16px;background:#f7f8fa;color:#222}
+h1{font-size:20px;margin:8px 0}
+p,li{font-size:13px;color:#555;margin:4px 0}
+ol{padding-left:20px}
+label{display:block;font-size:14px;margin:12px 0 4px;font-weight:bold}
+input[type=text],input[type=file]{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;background:#fff;box-sizing:border-box;font-size:14px}
+input[type=text]{font-family:monospace}
+button{width:100%;padding:13px;margin-top:14px;font-size:16px;background:#2f6fed;color:#fff;border:none;border-radius:8px;cursor:pointer}
+button:disabled{background:#999}
+#warn{display:none;background:#fff4e5;border:1px solid #f0b35e;color:#8a5a00;padding:8px 10px;border-radius:8px;font-size:13px;margin-top:12px}
+#bar{height:10px;background:#e3e6ea;border-radius:5px;margin-top:14px;overflow:hidden}
+#bar>div{height:100%;width:0;background:#2f6fed;transition:width .2s}
+#info{margin-top:10px;font-size:14px;color:#333;white-space:pre-wrap;line-height:1.6}
+.ok{color:#17a24a}.err{color:#d33}.dim{color:#888}
+</style>
+</head>
+<body>
+<h1>Liware Electron 文件同步</h1>
+<p>把文件推送到您的 Liware Electron 设备。</p>
+<ol>
+<li>在设备上打开 <b>便捷设置 → 导入文件</b>，记下屏幕显示的<b>本机IP</b></li>
+<li>确保手机/电脑与设备连接<b>同一个Wi-Fi</b></li>
+<li>在下方输入设备IP，选择文件，点击"同步到设备"</li>
+</ol>
+<p>支持: .txt .md .csv (小说) / .png .jpg .jpeg .bmp (图片) / .liwarewords (词库)</p>
+
+<label>设备IP</label>
+<input type="text" id="ip" placeholder="例如 192.168.1.100" autocomplete="off" spellcheck="false">
+
+<label>选择文件（可多选）</label>
+<input type="file" id="f" multiple accept=".txt,.md,.csv,.png,.jpg,.jpeg,.bmp,.liwarewords">
+
+<button id="b" onclick="sync()">同步到设备</button>
+
+<div id="warn">当前页面为 https 访问：浏览器会阻止向设备的 http 地址上传文件（混合内容限制）。<br>请改用 <b>http://electron.liware.top/tools/sync</b> 打开本页，或使用浏览器允许"不安全内容"的选项。</div>
+
+<div id="bar"><div id="fill"></div></div>
+<div id="info"></div>
+
+<script>
+function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+function sync(){
+  var ip=document.getElementById('ip').value.trim();
+  if(!ip){alert('请先输入设备IP');return;}
+  if(!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)){alert('IP格式不正确，应为 192.168.1.100 形式');return;}
+  var f=document.getElementById('f');
+  if(!f.files.length){alert('请先选择文件');return;}
+  var btn=document.getElementById('b');btn.disabled=true;
+  var files=Array.from(f.files),i=0;
+  var fill=document.getElementById('fill');
+  var info=document.getElementById('info');
+  info.textContent='目标设备: '+ip+'\n';
+  function next(){
+    if(i>=files.length){
+      info.innerHTML+='<div class="ok">全部完成 ('+files.length+' 个文件)</div>';
+      btn.disabled=false;fill.style.width='0';return;
+    }
+    var file=files[i++];
+    info.innerHTML+='<div>上传 ('+i+'/'+files.length+'): '+esc(file.name)+'</div>';
+    var xhr=new XMLHttpRequest();
+    xhr.open('POST','http://'+ip+'/upload?name='+encodeURIComponent(file.name),true);
+    xhr.upload.onprogress=function(e){
+      if(e.lengthComputable){fill.style.width=(e.loaded/e.total*100)+'%';}
+    };
+    xhr.onload=function(){
+      if(xhr.status==200){info.innerHTML+='<div class="ok">&#10003; '+esc(file.name)+'</div>';}
+      else{info.innerHTML+='<div class="err">&#10007; '+esc(file.name)+' ('+esc(xhr.responseText||('HTTP '+xhr.status))+')</div>';}
+      fill.style.width='0';
+      next();
+    };
+    xhr.onerror=function(){
+      info.innerHTML+='<div class="err">&#10007; '+esc(file.name)+' (无法连接设备，请检查IP与同一Wi-Fi)</div>';
+      next();
+    };
+    xhr.send(file);
+  }
+  next();
+}
+// https 混合内容提醒
+if(location.protocol==='https:'){
+  document.getElementById('warn').style.display='block';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "pngle",
+  "version": "1.0.0",
+  "description": "Streaming PNG decoder (kikuchan/pngle, MIT) with bundled miniz",
+  "keywords": "png, image, decoder",
+  "build": {
+    "flags": [
+      "-DMINIZ_NO_COMPRESSION",
+      "-DMINIZ_NO_ARCHIVE_APIS",
+      "-DMINIZ_NO_ARCHIVE_WRITING_APIS",
+      "-DMINIZ_NO_STDIO",
+      "-DPNGLE_NO_GAMMA_CORRECTION"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "TJpgDec",
+  "version": "0.3.0",
+  "description": "Tiny JPEG Decompressor (elm-chan, Bodmer adaptation) - grayscale output, built-in scaling",
+  "keywords": "jpeg, image, decoder",
+  "build": {
+    "flags": []
+  }
+}

@@ -1,0 +1,10 @@
+# Liware Electron Lite - 16MB Flash partition table
+# app0 6MB + app1(OTA) 6MB, SPIFFS ~3.875MB, coredump 64KB at end
+# bootloader@0x1000 / partition_table@0x8000 fixed by toolchain (not in this table)
+# Name,   Type, SubType, Offset,   Size,    Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xE000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x600000,
+app1,     app,  ota_1,   0x610000, 0x600000,
+spiffs,   data, spiffs,  0xC10000, 0x3E0000,
+coredump, data, coredump,0xFF0000, 0x10000,
