@@ -1,3 +1,9 @@
+中文版本见下方。
+This is the English version.
+
+欢迎去electron.liware.top查看产品宣传和功能页面.
+Welcome to visit electron.liware.top to view product promotion and feature pages.
+
 Liware Electron Reader
 A high-performance, open-source eBook reader firmware for 2.9-inch E-ink displays, powered by ESP32.
 
