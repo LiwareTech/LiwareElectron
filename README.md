@@ -6,7 +6,7 @@
 
 [项目主页](https://electron.liware.top/) · [功能介绍视频](https://www.bilibili.com/video/BV1DMypz3ENe/) · [项目预告](https://www.bilibili.com/video/BV1TxtW6DE29/) · [GPL-3.0 许可证](LICENSE)
 
-![LiwareElectron Gen1 Standard 正面图](https://image.lceda.cn/pullimage/w9omiQVF8vONLFmc6mK9wuYA755nXR4f5H2XKHXO.jpeg)
+![LiwareElectron Gen1 Standard 正面图](docs/images/hero.jpg)
 
 ## 写在开始之前
 
@@ -55,7 +55,7 @@
 
 | 歌曲详情页 | 歌词页 |
 | --- | --- |
-| ![歌曲详情页](https://image.lceda.cn/pullimage/23N4LpaumsAGs2Ly0VGovKCaCNgSrNcuAH1H5I0O.jpeg) | ![歌词页](https://image.lceda.cn/pullimage/kTZ9rUh8nn10iFu51QC62bBA89kKLj1KRDGWqhkp.jpeg) |
+| ![歌曲详情页](docs/images/now-playing.jpg) | ![歌词页](docs/images/lyrics.jpg) |
 
 ### 🎧 蓝牙音乐与歌词
 
@@ -123,6 +123,7 @@
 ```text
 .
 ├── boards/                 板卡定义
+├── docs/images/            README 展示图片（已压缩为网页尺寸）
 ├── lib/                    随工程附带的第三方库与适配补丁
 ├── src/                    主固件核心源码
 │   ├── main.cpp            主循环、界面、阅读器与各页面状态机

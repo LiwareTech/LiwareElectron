@@ -6,7 +6,7 @@
 
 [Project page](https://electron.liware.top/) · [Feature demo](https://www.bilibili.com/video/BV1DMypz3ENe/) · [Project teaser](https://www.bilibili.com/video/BV1TxtW6DE29/) · [GPL-3.0 License](LICENSE)
 
-![LiwareElectron Gen1 Standard — front view](https://image.lceda.cn/pullimage/w9omiQVF8vONLFmc6mK9wuYA755nXR4f5H2XKHXO.jpeg)
+![LiwareElectron Gen1 Standard — front view](docs/images/hero.jpg)
 
 ## Before We Begin
 
@@ -55,7 +55,7 @@ The home screen combines a clock-and-weather card with shortcuts to Library, Gal
 
 | Now Playing | Lyrics |
 | --- | --- |
-| ![Now Playing screen](https://image.lceda.cn/pullimage/23N4LpaumsAGs2Ly0VGovKCaCNgSrNcuAH1H5I0O.jpeg) | ![Lyrics screen](https://image.lceda.cn/pullimage/kTZ9rUh8nn10iFu51QC62bBA89kKLj1KRDGWqhkp.jpeg) |
+| ![Now Playing screen](docs/images/now-playing.jpg) | ![Lyrics screen](docs/images/lyrics.jpg) |
 
 ### 🎧 Bluetooth Audio and Lyrics
 
@@ -123,6 +123,7 @@ For the big picture, take a look at the [function block diagram](https://electro
 ```text
 .
 ├── boards/                 Board definition
+├── docs/images/            Screenshots for the README (web-sized copies)
 ├── lib/                    Vendored libraries and adaptation patches
 ├── src/                    Main firmware sources
 │   ├── main.cpp            Main loop, UI, reader, and page state machines
