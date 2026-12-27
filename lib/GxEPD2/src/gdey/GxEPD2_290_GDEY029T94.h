@@ -66,7 +66,17 @@ class GxEPD2_290_GDEY029T94 : public GxEPD2_EPD
     void refresh(int16_t x, int16_t y, int16_t w, int16_t h); // screen refresh from controller memory, partial screen
     void powerOff(); // turns off generation of panel driving voltages, avoids screen fading over time
     void hibernate(); // turns powerOff() and sets controller to deep sleep for minimum power use, ONLY if wakeable by RST (rst >= 0)
+    // ===== 灰度模式扩展（与主固件的 epd2 灰度接口保持一致）=====
+    // T94 官方 4 灰度：2bpp 图像拆成两个 1bpp 平面（0x24/0x26），
+    // 一次 0xC7 刷新输出 4 级灰度。8/16 级时间灰度后续再补。
+    void setBorderBlack(bool on);     // 兼容接口（T94 黑边尚未适配，当前为空操作）
+    void setGreyScale(uint8_t k);     // 兼容接口（T94 4G 用 OTP LUT，不能缩放帧数）
+    void writeImage_4G(const uint8_t bitmap[], uint8_t bpp, int16_t x, int16_t y, int16_t w, int16_t h, bool invert = false, bool mirror_y = false, bool pgm = false);
+    void refreshGrey();
+    void endGreyMode();
+    void clearScreenStrong(uint8_t value = 0xFF);
   private:
+    void _Init_4G();
     void _writeScreenBuffer(uint8_t command, uint8_t value);
     void _writeImage(uint8_t command, const uint8_t bitmap[], int16_t x, int16_t y, int16_t w, int16_t h, bool invert = false, bool mirror_y = false, bool pgm = false);
     void _writeImagePart(uint8_t command, const uint8_t bitmap[], int16_t x_part, int16_t y_part, int16_t w_bitmap, int16_t h_bitmap,

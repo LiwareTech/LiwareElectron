@@ -10,8 +10,8 @@
 //
 // Library: https://github.com/ZinggJM/GxEPD2
 
-#ifndef _GxEPD2_290_T5D_H_
-#define _GxEPD2_290_T5D_H_
+#ifndef _GxEPD2_290_T5_H_
+#define _GxEPD2_290_T5_H_
 
 #include "../GxEPD2_EPD.h"
 
@@ -74,13 +74,36 @@ class GxEPD2_290_T5D : public GxEPD2_EPD
     // 浓度: 缩放LUT驱动帧数, 让最深色变淡(整屏偏白)或变浓(偏黑)
     void _Init_4G(); // 灰度模式初始化: PSR LUT_REG + 4G LUT(按当前浓度) + PowerOn
     void setGreyDensity(uint8_t pct); // 浓度 25..125%, 影响4G LUT帧数
+    void setGreyScale(uint8_t k);     // ★ LUT 帧数倍率 (默认 4, 见 .cpp 说明)
     void writeImage_4G(const uint8_t bitmap[], uint8_t bpp, int16_t x, int16_t y, int16_t w, int16_t h, bool invert = false, bool mirror_y = false, bool pgm = false);
     void writeGreyPlanes(const uint8_t* planePrev, const uint8_t* planeCur); // 8G/16G: 全屏双平面 (面板坐标, 位1=黑)
     void setGreyLUT(uint8_t wwFrames, uint8_t bbFrames, uint8_t wbFrames, uint8_t bwFrames, uint8_t vcomFrames); // 8G/16G: 动态时长LUT
     void refreshGrey(); // 灰度刷新 (0x12 + full wait)
-    void clearScreenStrong(); // OTP LUT 全刷白, 彻底清除残影 (图片切换前调用)
+    // ★★ 退出灰度模式 (2026-10-18): 灰度刷新之后**必须**调一次 ★★
+    //   灰度通道会把 PSR 设成 0xbf(寄存器 LUT) 并把 0x20..0x24 换成灰度波形,
+    //   同时把 EPD 层的 _using_partial_mode 置为 true; 而所有普通写入函数的开头
+    //   都是 `if (!_using_partial_mode) _Init_Part();` —— 不复位这个标志, 之后
+    //   所有黑白刷新都会拿着灰度 LUT 去刷:
+    //       · 帧数为 0 的槽根本不驱动 → 新内容画不上、旧内容擦不掉;
+    //       · 每局刷一次就叠一层残影 → 屏幕越用越脏 (实测: 8/16 灰度后歌曲
+    //         信息刷不出来, 且整屏逐渐变灰)。
+    //   本方法只复位标志 (不动寄存器、不清屏), 下一次普通刷新会自己
+    //   _Init_Part() 恢复 partial LUT; 而 _Init_4G()/writeGreyPlanes() 都是
+    //   无条件调用 _Init_4G() 的, 所以再进灰度也不受影响。
+    void endGreyMode();
+    void clearScreenStrong(uint8_t value = 0xFF); // OTP LUT 全屏强刷: 0xFF=白, 0x00=黑
+    // ★ 屏外那一圈的边框颜色: VBD[1:0] (0x50 CDI 命令)
+    //     false = 0x97 → VBDW 白边 (原厂默认)
+    //     true  = 0x94 → VBDB 黑边
+    //   与 _greyScale 不同, 这个位不会被自动重写, 所以本方法会**立即**下发 CDI,
+    //   之后的全刷/局刷/灰度刷新都会沿用同一个值。
+    void setBorderBlack(bool on);
   private:
-    uint8_t _greyDensity = 100;   // 灰度驱动浓度
+    uint8_t _greyDensity = 100;   // 灰度驱动浓度 (%)
+    uint8_t _greyScale   = 6;     // ★ LUT 帧数倍率 —— 原版表帧数偏小, 驱动时长
+                                  //   不足会把白底推灰; ×4 仍略灰, 提到 ×6
+    bool    _greyActive  = false; // 是否已切入灰度模式 (首次进入时清屏一次)
+    bool    _borderBlack = false; // ★ 边框颜色 (false=白边 0x97 / true=黑边 0x94)
     void _writeScreenBuffer(uint8_t command, uint8_t value);
     void _writeImage(uint8_t command, const uint8_t bitmap[], int16_t x, int16_t y, int16_t w, int16_t h, bool invert = false, bool mirror_y = false, bool pgm = false);
     void _writeImagePart(uint8_t command, const uint8_t bitmap[], int16_t x_part, int16_t y_part, int16_t w_bitmap, int16_t h_bitmap,

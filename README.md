@@ -1,451 +1,258 @@
-中文版本见下方。
-This is the English version.
+# LiwareElectron Gen1 Standard · 软件说明
 
-欢迎去electron.liware.top查看产品宣传和功能页面.
-Welcome to visit electron.liware.top to view product promotion and feature pages.
+[**中文**](README.md) | [English](README.en.md)
 
-Liware Electron Reader
-A high-performance, open-source eBook reader firmware for 2.9-inch E-ink displays, powered by ESP32.
+> 一块 2.9 英寸电子纸，一套会读书、会听歌、也会提醒你天气的随身固件。
 
-📌 This is a PREVIEW RELEASE (v1.1).
-The stable v1.2 release is scheduled for September 2026 and will include more polish, performance improvements, and additional features.
+[项目主页](https://electron.liware.top/) · [功能介绍视频](https://www.bilibili.com/video/BV1DMypz3ENe/) · [项目预告](https://www.bilibili.com/video/BV1TxtW6DE29/) · [GPL-3.0 许可证](LICENSE)
 
-✨ Features (Implemented in v1.1)
-📚 Library & Reading
-Scan .txt, .md, .csv files from microSD card (/Novels folder)
+![LiwareElectron Gen1 Standard 正面图](https://image.lceda.cn/pullimage/w9omiQVF8vONLFmc6mK9wuYA755nXR4f5H2XKHXO.jpeg)
 
-Two library views: list and card style
+## 写在开始之前
 
-Touch navigation (UP/DN/MID buttons) with wrap-around
+作为一名苦逼高二学生，最烦的就是所谓“闲课”：老师讲课声音很小，听都听不清；睡觉、看纸质小说又非常容易被抓，扣班级量化分。所以自己搓了这个非常隐蔽的墨水屏阅读器，平时可以变成桌上的小时钟，顺便偷偷加功能。从最初只会翻页，到后来塞进音乐、天气、图库、单词卡……不知不觉就拖了半年，最后做出了这台 **LiwareElectron Gen1 Standard**。
 
-Recent reading order – recently opened books appear first
+工程里有两款 PCB：**V1.3** 称为 **Lite 版**，成本较低，是当前主推的硬件，BOM 成本约 40～50 元；**V2.1** 称为 **Standard 版（预研版）**，为了不再弄丢读卡器，把读卡器直接集成进了机身。V2.1 目前测试基本正常，但仍需要持续检验。
 
-Smart page cache – 350-page RAM window (overlap reuse) reduces SD card access
+> [!IMPORTANT]
+> **当前开源固件以 V1.3（Lite）为主推并完整支持的硬件版本；V2.1（Standard）属于预研演进方向，暂未完成全部软件适配，不建议作为当前开箱即用的目标。**
+>
+> 软件工程和固件环境沿用 `Gen1 Standard` 命名；这里的 **V1.3 / V2.1 是硬件版本号**。固件版本以 [`src/main.cpp`](src/main.cpp) 中的 `FW_VERSION` 为准，两者相互独立。
 
-Dual‑core indexing – Core0 handles file parsing, Core1 refreshes the display, making large books open fast
+硬件打样也离不开嘉立创星火计划的支持。感谢他们为折腾提供耗材；如果你也在做自己的项目，不妨留意一下星火计划。
 
-Instant chapter table – embedded in the index file, no need to scan the whole book
+软件之外的内容——原理图、PCB、BOM、外壳、推荐搭配和焊接提示——请看硬件开源说明。这个仓库里的内容很纯粹：**可编译的主固件、随工程附带的库，以及这份软件说明。**
 
-Quick page jump – jump by configurable steps (5, 10, 15, 50, 100, 300, 500 pages)
+## 项目简介
 
-Font & layout preferences – font size (12/14/16px), font family (Default / Source Han Sans / Montserrat), indent, page number display, status bar mode
+**LiwareElectron** 是一个跑在 ESP32 上、围绕 2.9 英寸黑白电子纸打造的随身终端固件。它不只是一个“能翻页的电子书阅读器”，而是一套围绕低功耗和慢节奏显示设计的完整小系统：
 
-Progress saving – multiple layers (RTC RAM, EEPROM, SPIFFS, SD) with wear‑leveling and redundancy
+- 想安静看会儿书，它有带目录、书签、字库切换和排版优化的阅读器；
+- 想听歌，它能读取 microSD 卡里的无损音频，通过蓝牙耳机播放并显示歌词和封面；
+- 想换换心情，它可以看图、当桌面时钟、看天气，也能做单词卡；
+- 想折腾一下，它支持 Lua 脚本、局域网传文件、OTA 更新和蓝牙翻页器。
 
-🔋 Power Saving
-EPD power automatically turns off after a user‑configurable idle time
+主界面把天气时钟和多组入口整合在同一块 296×128 的屏幕上：图书馆、图库、天气、应用、单词、音乐、设置，一屏即可抵达。屏幕很小，但固件想做的事很多。
 
-Deep sleep with clock/calendar/cover wake‑up display
+## 项目功能
 
-Touch wake‑up (MID button) with a simple UP‑DN unlock sequence
+### 📚 图书馆与阅读
 
-Low‑battery shutdown (<3.4V) with wake‑up on charging
+- 支持 `.txt`、`.md`、`.csv` 三种书籍格式，自动识别 UTF-8 与 GBK（ANSI）正文编码。
+- 书库支持列表／卡片两种显示风格，并记住最近阅读顺序；书籍统一从 `/Novels` 读取。
+- 带目录、章节、书签、按页码跳转和快速翻页，退出或休眠后恢复上次阅读进度。
+- 内建分页索引与页面缓存，长篇书籍无需每次从头解析。
+- 三档字号（12 / 14 / 16 px）和可切换字库，阅读页可调超时休眠、屏幕断电与刷新频次。
+- **中、日、韩、拉丁文字及 Emoji** 混合排版的字体回退与智能打印。
+- 针对 Markdown 的轻量排版：标题、粗体、上下标（`^{}`、`_{}`、`<sup>`、`<sub>`）、化学方程式中的上下标与 `⇌` 等符号，以及英文断词与换行优化。
 
-🌐 Connectivity & Time
-NTP time sync – if RTC is invalid, connects to WiFi to sync time
+### 🖼️ 图库与电子纸显示
 
-WiFi configuration portal – when no credentials are saved or sync fails, the device starts an AP (Liware Neutron Gen1) for setup
+- 扫描并显示 `/Picture` 中的 JPEG、PNG、BMP 图片。
+- 提供多种电子纸转换模式：黑白抖动、四灰度、八灰度与十六灰度（时间灰度），可在图库设置里切换。
+- 查看图片时支持旋转、重新全刷；可调整对比度、强刷白，也可把喜欢的图片设为休眠屏保。
+- 针对电子纸特性区分局部刷新与全屏刷新，按连续翻页次数触发全刷，兼顾速度与残影控制。
 
-Automatic time calibration – periodic background sync
+| 歌曲详情页 | 歌词页 |
+| --- | --- |
+| ![歌曲详情页](https://image.lceda.cn/pullimage/23N4LpaumsAGs2Ly0VGovKCaCNgSrNcuAH1H5I0O.jpeg) | ![歌词页](https://image.lceda.cn/pullimage/kTZ9rUh8nn10iFu51QC62bBA89kKLj1KRDGWqhkp.jpeg) |
 
-🖼️ Image Viewer
-Supports JPEG, PNG, BMP from /picture folder
+### 🎧 蓝牙音乐与歌词
 
-Multiple display modes:
+- 从 `/Music` 读取 MP3、WAV、FLAC 音频，支持子目录与封面／歌手／专辑等元数据。
+- 通过**蓝牙 Classic A2DP** 将音频推送到蓝牙耳机，使用 **AVRCP** 响应播放、暂停、上下曲等耳机控制。
+- 支持 16 / 24-bit 音源与最高 96 kHz 采样率，高采样率音源会按整数倍降采样后输出；超过 24-bit 或 96 kHz 的超规格文件会被识别并跳过。
+- 同名 `.lrc` 歌词自动匹配，支持歌词分页与播放进度同步；同时可从音频文件内嵌封面提取并显示专辑封面。
+- 播放设置里可调整音量（21 档）、切歌方式、播放页主题、封面灰度、**左右耳声道融合**与歌词显示。
+- 对经过实机适配的 **MOONDROP 水月雨 MIRAGE / ENDLESS SUMMER / PUDDINGS**，额外支持 **GAIA over SPP** 对端控制：查看左右耳电量、查询或更改降噪模式、增益与指示灯等。其他型号是否可用取决于厂商私有协议，未实机验证的型号不保证支持。
 
-Floyd‑Steinberg dithering (1‑bit black/white)
+### ⏰ 时间、天气与休眠
 
-Hardware 4‑gray (fast)
+- 备用时钟使用 DS1302 RTC，联网后通过 NTP 对时并回写 RTC；离网开机仍能显示正确时间，并支持走时误差标定。
+- 主界面集成天气时钟，可显示实时天气与多日预报；天气数据源支持和风天气与心知天气，由使用者填写自己的 API Key（保存在设备 NVS 中，不随源码分发）。
+- 和风天气还可查看逐小时天气。
+- 支持自动超时休眠与深度睡眠，提供时钟、日历、图片等屏保样式；可开启夜间省电时段（默认 23:00–06:00）。
+- 低电量时进入保护性休眠，检测到充电后可再次唤醒。
 
-Hardware 8‑gray (antirez‑style temporal dithering)
+### 📖 单词卡
 
-Hardware 16‑gray (experimental, better quality, slower)
+- 支持 `.liwarewords` v3 词库文件，词库放在 `/Words`。
+- 提供普通浏览、释义揭示、背诵／听写与“薄弱词”标记，学习状态会自动保存。
+- 可按文件顺序、字母顺序或乱序学习；字母排序下支持按首字母快速跳转。
 
-Rotate images by 90° steps
+### 🧰 应用与扩展
 
-Set any image as sleep screen cover (cached in SPIFFS for instant wake‑up)
+- **MoonDrop Link**：在“应用”中连接并控制 MOONDROP 耳机，查看电量、调整降噪、增益与指示灯等。
+- **Lua 脚本**：内嵌 Lua 5.4.6，运行 `/scripts` 下的 `.lua` 脚本，让脚本自己绘制电子纸界面并响应用户输入。
+- **固件更新（OTA）**：联网检查版本、展示更新说明并下载新固件；支持下载过程 SHA-256 校验与固件镜像校验。
+- **空中传输**：在设置页长按 `Reload` 进入，手机或电脑连接同一局域网后打开设备 IP，即可在浏览器中上传、管理文件；有 SD 卡时写入 SD，无卡时可暂存到 SPIFFS，并在插卡后同步。
+- **蓝牙翻页器**：支持 BLE HID 翻页器／遥控器，可远程翻页、调音量、切歌和触发休眠，并支持自动回连。
+- **Wi‑Fi 配网**：主界面长按 Wi‑Fi 图标进入配网模式，用手机连接设备热点后在网页中扫描网络、填写密码；可保存多组网络并自动尝试。热点名称为 `LiwareElectron Gen1`，默认密码见 [`src/main.cpp`](src/main.cpp) 的 `AP_PASS`。
 
-📖 Word Learning (Vocabulary)
-Supports .liwarewords dictionary files (6‑line format)
+## 设计思路
 
-Study mode – browse words, reveal meanings on MID press
+电子纸不是高频刷新的屏幕，ESP32 的内存和射频资源也很紧张。因此这套固件从一开始就按“**离线优先、按需刷新、把大缓冲放到 PSRAM**”的思路来做：
 
-Dictation mode – mark words as “weak” and review them later
+- **离线优先**：书、音乐、图片、词库和脚本都在 microSD 卡上，没有账号和云端依赖也能使用绝大部分功能；设置、音量、配网凭证和校准参数写入 NVS，重启或深睡唤醒后仍能恢复。
+- **为电子纸而排版**：界面区分局刷、全刷和灰度刷新，阅读页与音乐页按场景选择刷新策略；灰度显示采用四／八／十六级方案，而不是把彩色图片简单二值化。
+- **内存精打细算**：大块页面缓存、音频环形缓冲、封面与图片解码缓冲优先放进外挂 PSRAM；蓝牙协议栈和 Flash 写入中转等关键缓冲留在内部 RAM。
+- **让多个慢任务并行**：阅读索引、音频解码、SD 预读、触摸采样、后台检查更新等都拆成独立任务或状态机，避免一次耗时操作把整个界面卡住。
+- **保留可玩性**：阅读、音频、图库等能力既服务内置界面，也通过 Lua、脚本目录和浏览器传输留出了扩展空间。
 
-Sorting – file order, alphabetical, random
+想先看个全局？[查看功能框图](https://electron.liware.top/software/frame/index.html)。
+
+## 项目参数
+
+| 项目 | 内容 |
+| --- | --- |
+| 主控 | ESP32-D0WDQ6-V3，双核 240 MHz |
+| Flash | 16 MB（W25Q128JVPIQ） |
+| PSRAM | 8 MB ESP-PSRAM64H（Quad SPI；实际可映射约 4 MB） |
+| 显示基线 | 2.9 英寸黑白电子纸，296×128；V1.3 Lite 使用短排线 WFS0290CF19（UC8151D / T5D 时序） |
+| 预研显示适配 | 固件已含 GDEY029T94（SSD1680）驱动与四灰度扩展；属于预研范围，8/16 灰度尚未实现，稳定性以实机验证为准 |
+| 备用时钟 | DS1302 三线 RTC（V1.3）；V2.1 的 PCF8563TS 平台尚未完全适配 |
+| 外部存储 | microSD，1-bit SDIO；无卡时部分功能可降级使用 SPIFFS |
+| 输入 | 3 路电容触摸：UP / DN / MID；可选 BLE 翻页器 |
+| 无线 | Wi‑Fi、Bluetooth Classic（A2DP / AVRCP / SPP）、BLE HID |
+| 音频格式 | MP3、WAV（16/24-bit PCM）、FLAC；LRC 歌词；最大 24-bit / 96 kHz，超出规格会跳过 |
+| 开发环境 | PlatformIO（已按 `espressif32` 7.0.1、Arduino-ESP32 2.0.17 验证），C/C++，优化级别 `-O2` |
+| 串口 | UART0，115200 bps |
+
+## 目录结构
+
+```text
+.
+├── boards/                 板卡定义
+├── lib/                    随工程附带的第三方库与适配补丁
+├── src/                    主固件核心源码
+│   ├── main.cpp            主循环、界面、阅读器与各页面状态机
+│   ├── AudioCore.*         音频解码、缓冲与 A2DP 输出
+│   ├── BtCore.h / BtGui.h  经典蓝牙、BLE、回连与管理页面
+│   ├── GaiaSpp.h           MOONDROP GAIA over SPP
+│   ├── BookLib.h / BookRead.h / LiwareSmartPrint.*
+│   ├── AirTransfer.h       浏览器空中传输
+│   ├── OtaUpdate.h / Weather.h / Gallery.h / WordCard*.h
+│   └── 其余页面与业务模块  继续按功能拆分在 src/ 内
+├── platformio.ini          构建配置与屏幕宏
+├── partitions.csv          分区表
+├── README.md               中文说明
+├── README.en.md            English documentation
+└── LICENSE                 GPL-3.0
+```
+
+## 构建与烧录
+
+### 环境准备
+
+1. 安装 [PlatformIO Core](https://platformio.org/install/cli) 或 VS Code 的 PlatformIO IDE 插件。
+2. 首次构建需要联网获取 Espressif 32 平台与工具链；项目所需的业务库全部在 `lib/` 中，无需通过 `lib_deps` 再下载其他库。
+3. 当前主分支只有一个固件环境：`liwareelectron_gen1_standard`。
+
+```bash
+git clone https://github.com/LiwareTech/LiwareElectron.git
+cd LiwareElectron
+
+# 编译
+pio run -e liwareelectron_gen1_standard
 
-Jump‑to – quick alphabetical jump (a~k / h~s / t~z and further subdivision)
+# 通过 USB 烧录到已连接的 ESP32
+pio run -e liwareelectron_gen1_standard -t upload
 
-🔄 Over‑the‑Air (OTA) Updates
-Online update – checks for new firmware, downloads and installs automatically
+# 查看串口日志（115200 bps）
+pio device monitor -b 115200
+```
 
-Phone‑push update – upload firmware via local web page (electron.liware.top/software)
+编译产物位于 `.pio/build/liwareelectron_gen1_standard/firmware.bin`。`platformio.ini` 刻意使用 `-O2` 而不是 Espressif 默认的 `-Os`，以维持 FLAC 实时解码性能；同时把 loop 任务栈设为 16 KB，给阅读批量解析留出余量。
 
-SD‑card update – place firmware.bin in SD root; the device verifies SHA256 and updates locally (no WiFi needed)
+### 屏幕相关编译宏
 
-📁 File Import
-Web‑based file sync – open http://<device-ip>/tools/sync on your phone/PC, upload .txt, .md, .csv, images, or .liwarewords files
+相关选项都在 [`platformio.ini`](platformio.ini) 的 `build_flags` 中：
 
-Files are automatically sorted into /Novels, /picture, or /Words
+| 宏 | 作用 |
+| --- | --- |
+| `EPD_SUPPORT_T5D=1` / `EPD_SUPPORT_T94=1` | 是否编入对应屏幕驱动；默认两者都编入 |
+| `EPD_PANEL_AUTODETECT=1` | 开机优先读取 NVS 中的屏幕记录，再用 BUSY 空闲电平校验；失败时按 T5D → T94 重试 |
+| `EPD_PANEL_DEFAULT=0` | 关闭自动识别后的默认面板：`0` = T5D，`1` = T94 |
+| `EPD_T5D_PANEL_VARIANT=0` | T5D 时序变体：`0` 为默认，`1` 对应新屏的 GD 官方 demo 时序 |
+| `ENABLE_GxEPD2_GFX=1` | 让两个驱动共享基类，从而在运行时切换屏幕对象 |
 
-📋 Logging & Diagnostics
-Logs are written to SD (/SystemFile/log/YYYYMMDD/YYYYMMDD_HH.log)
+如果只想编入一种面板，把不需要的 `EPD_SUPPORT_*` 设为 `0` 即可。T94 支持仍属预研性质，详见下方“注意事项与已知限制”。
 
-If SD fails, logs are temporarily stored in SPIFFS and flushed later
+## 数据目录
 
-Error logs are automatically copied to /SystemFile/log/ErrorData/ for debugging
+把 microSD 卡插入设备后，按下面的目录整理内容即可；大部分目录也可由“空中传输”自动创建和归类。
 
-🚧 What’s NOT yet implemented (but planned for v1.2)
-Weather forecast – UI placeholder exists
+| 内容 | 位置 | 说明 |
+| --- | --- | --- |
+| 电子书 | `/Novels` | `.txt`、`.md`、`.csv`；每本书的进度、书签和索引会生成在子目录中 |
+| 音乐 | `/Music` | `.mp3`、`.wav`、`.flac`；可嵌套子目录 |
+| 歌词 | 与歌曲同目录的 `同名.lrc` | 也兼容 `/lyrics/同名.lrc` 的后备布局；同名即可自动匹配 |
+| 图片 | `/Picture` | `.jpg`、`.jpeg`、`.png`、`.bmp`；同时兼容 `/picture` 与 `/Pictures` |
+| 词库 | `/Words` | `.liwarewords` v3 词库文件 |
+| 脚本 | `/scripts` | `.lua` 脚本，运行环境为 Lua 5.4.6 |
+| 系统数据 | `/SystemFiles`、`/bookinfo`、`/wordinfo` | 配置、阅读排序、学习状态等，由固件自动维护，建议不要手工改动 |
 
-Games – UI placeholder exists
+## 操作指南
 
-More font engines – better support for non‑Chinese scripts
+设备的主要输入是三个触摸区域：**UP（上）**、**DN（下）**、**MID（中／确认）**。电子纸上没有即时触感反馈，所以长按判定约为 **1.2 秒**；不同页面的长按操作不同，屏幕底部通常会给出提示。
 
-Performance optimizations – faster indexing and smoother page turns
+| 操作 | 常见作用 |
+| --- | --- |
+| 短按 UP / DN | 移动光标、切换选项、上／下翻页，或调整数值 |
+| 长按 UP / DN | 连续翻动、快速调整；在阅读页进入概览／快速翻页等上下文界面，具体以页面提示为准 |
+| 短按 MID | 确认、打开、播放／暂停，或按当前页面提示执行主操作 |
+| 长按 MID | 返回上一层、进入／退出该页的设置，或触发特殊操作 |
 
-Additional configuration options – user‑requested tweaks
+### 主界面与常用页面
 
-Bug fixes and overall stability improvements
+- **主界面**：左侧是时钟／天气综合卡片，右侧是图书馆、图库、天气、应用、单词、音乐、设置入口；用 UP / DN 移动焦点，MID 进入。
+- **图书馆**：打开 `/Novels` 中的书；长按 MID 可进入书库设置。阅读时可用 UP / DN 翻页，并通过阅读概览访问目录、书签、按页码跳转、字号、字库和阅读设置。电子纸阅读器会自动保存进度，下次打开接着读。
+- **图库**：用 UP / DN 选图，MID 打开；查看图片时可旋转或全刷，长按 MID 返回；在图库列表长按 MID 进入图库设置，可调整灰度、对比度、强刷白或设为屏保。
+- **音乐**：开启经典蓝牙，选择耳机后从 `/Music` 点歌。播放页长按 UP / DN 进入播放设置，可调音量、切歌方式、主题、封面灰度、声道融合和歌词；长按 MID 返回上一层。首次连接耳机请在蓝牙页完成配对。
+- **单词**：选择 `/Words` 中的词库，按 MID 揭示释义或确认，左右建的学习状态会保存；长按 MID 可切换词库或学习模式。不同词书可以在词库列表中分别管理进度。
+- **应用**：包含 MoonDrop Link、固件更新与 Lua 脚本。Lua 脚本从 `/scripts` 读取，MID 运行，长按 MID 可请求退出正在运行的脚本。
+- **设置**：可管理 Wi‑Fi、经典蓝牙、BLE、深色模式、音量、休眠与屏保等。`Reload` 长按进入空中传输，`LP Mode` 长按进入休眠设置。
 
-The v1.2 release (September 2026) will be a polished, production‑ready version.
+### 配网、传书与更新
 
-🛠️ Building from Source
-Hardware Requirements
-MCU: ESP32‑D0WDQ6‑V3 (512KB RAM, no PSRAM)
+1. **Wi‑Fi 配网**：在主界面长按 Wi‑Fi 图标进入配网模式 → 手机连接热点 `LiwareElectron Gen1` → 打开 `http://192.168.4.1/` → 扫描并选择网络、填写密码。配网成功后设备会保存凭证并尝试自动连接。
+2. **空中传输**：确保手机／电脑与设备在同一网络 → 在设置页选中 `Reload` 并长按 MID → 在浏览器打开设备屏幕提示的地址 → 选择文件上传或在文件管理中删除文件。无 SD 卡时 SPIFFS 可用空间约 3.5 MB，装回 SD 卡后会自动同步。
+3. **OTA 更新**：进入“应用 → 固件更新”，按屏幕提示检查并安装。更新源在 [`src/OtaUpdate.h`](src/OtaUpdate.h) 中配置；如果你的分支有自己的发布服务器，请同时修改地址与证书配置。
 
-Display: 2.9‑inch E‑ink (GDEW029T5D / UC8151D) – 296×128
+## 注意事项与已知限制
 
-Touch buttons: UP (GPIO32), DN (GPIO27), MID (GPIO33)
+- **硬件版本**：当前主推且完整支持的是 **V1.3（Lite）**。V2.1（Standard）是预研版，PCF8563TS 等硬件差异尚未完成全部固件支持，复刻时请先阅读硬件说明并按自己的硬件版本评估。
+- **屏幕**：V1.3 只适配短排线的 WFS0290CF19（UC8151D / T5D）。虽然源码包含 T94 驱动与四灰度扩展，它仍处于预研阶段，四灰度尚未完成充分实机验证，八／十六灰度在 T94 上会回退为四灰度。不同批次的 T5D 面板可能需要调整 `EPD_T5D_PANEL_VARIANT`。
+- **蓝牙互斥**：经典蓝牙音频（A2DP）与 BLE 翻页器不能同时处于活动状态；打开一种时固件会关闭另一种，并在界面中给出提示。Wi‑Fi 与经典蓝牙同时运行时内存也更紧张，固件会提示是否关闭蓝牙释放内存。
+- **存储**：建议始终使用 microSD 卡。机身 SPIFFS 只是小容量后备，不适合放无损音乐或大量图库；没有卡时部分功能会受限。
+- **音频规格**：以 16-bit / 24-bit、最高 96 kHz 为佳；超过 24-bit 或 96 kHz 的文件会按超规格处理并被跳过。蓝牙实际输出规格取决于耳机协商结果。
+- **第三方服务**：天气功能需要自行申请和风／心知 API Key，并遵守对应服务条款；仓库不含可用密钥。OTA 默认指向作者维护的 `electron.liware.top`，二次分发时请改成自己的服务。配网热点的默认密码是公开值，仅用于本地配网，二次开发时建议更换。
+- **软件版本号**：`src/main.cpp` 顶部的 `FW_VERSION` 当前仍为 `v1.1`，而硬件已演进到 V1.3 / V2.1。更新固件时请以 `FW_VERSION` 和 OTA 版本文件为准，不要把硬件版本号当成固件版本号。
 
-SD card: 1‑bit SDIO (CLK=14, CMD=15, DAT0=2, CD=37)
+## 近期更新
 
-RTC: DS1302 (RST=16, DAT=22, CLK=13)
+以下是截至 2026-12-21 的近期开发节点（更早的迭代已从开源发布中精简）：
 
-Power: VCC=25 (SD power), EPD=26 (display power, active low)
+- **2026-12-21**：恢复并完善 T5D／T94 自动选屏；追加 T94 四灰度扩展；电池 ADC 满电比例自校准；修复多种屏保模式下的休眠恢复。
+- **2026-11-17**：天气改为 ArduinoJson + ArduinoUZlib 的 gzip／JSON 解码链路，新增和风逐小时天气。
+- **2026-11-05**：加入空中传输，可在浏览器上传、删除和管理文件，并支持 SPIFFS → SD 自动同步。
+- **2026-10-28**：加入 OTA 在线更新，使用 PSRAM 分块缓冲与 SHA-256 校验。
 
-Software
-PlatformIO (recommended) – or Arduino IDE with ESP32 core
+## 参与贡献
 
-Libraries (included in lib/ folder):
+欢迎提交 Issue 和 Pull Request！反馈问题时，建议附上：
 
-GxEPD2 – E‑ink driver
+- 硬件版本（例如 V1.3 Lite）、面板型号与固件版本号；
+- 能稳定复现的步骤、预期结果与实际现象；
+- 对应的串口日志（115200 bps）或相关代码位置。
 
-U8g2_for_Adafruit_GFX – font rendering
+提交代码前，请尽量保持现有代码风格，并确认没有把个人 API Key、Wi‑Fi 密码、设备备份或构建产物带入提交。本项目采用 GPL-3.0，贡献即表示你同意以相同许可证发布你的修改。
 
-LiwareSmartPrint – fast UTF‑8 printing with LRU cache
+## 许可证与致谢
 
-TJpgDec – JPEG decoder
+除另有说明外，本项目采用 **GNU General Public License v3.0（GPL-3.0）**，全文见 [LICENSE](LICENSE)。`lib/` 内的第三方库、字体与解码器归各自作者所有，并分别遵循其目录内的许可证或源码头声明；其中 GxEPD2 为 GPL-3.0，ESP32-A2DP 为 Apache-2.0，Lua 与 ArduinoJson 为 MIT，ArduinoUZlib 的解压内核为 zlib 许可，其余请以库内文件为准。
 
-pngle – PNG decoder
+感谢所有开源库的作者，以及嘉立创星火计划对硬件的支持。也希望这份固件能让你在某个不想听课的午后，安安静静地看一章小说，或者听完一首喜欢的歌。
 
-DS1302 – RTC library
-
-Compilation Steps
-Clone this repository.
-
-Open the project in PlatformIO (or import into Arduino IDE).
-
-Choose the correct display variant:
-
-If you have the old panel, set -D EPD_T5D_PANEL_VARIANT=0 in platformio.ini (or modify lib/GxEPD2/src/epd/GxEPD2_290_T5D.h).
-
-For the new panel, set EPD_T5D_PANEL_VARIANT=1.
-
-Build and upload to your ESP32.
-
-📖 User Operation Guide
-Buttons
-UP – move up / previous item / previous page
-
-DN – move down / next item / next page
-
-MID – select / confirm / open
-
-Long press (≈2.5s) – special actions (see below)
-
-Main Menu (Home)
-6 icons: Reading, Gallery, Words, Weather, Games, Settings
-
-Use UP/DN to cycle, MID to enter.
-
-Library (Reading)
-Browse books from /Novels.
-
-List or Card view (change in Settings).
-
-MID to open a book.
-
-Long‑press MID to enter Settings while reading.
-
-Reading Page
-UP/DN – turn pages.
-
-Long press UP/DN – open quick jump menu (choose step size, then use UP/DN to jump).
-
-MID – full refresh (cleaner image).
-
-Long press MID – enter Settings.
-
-Gallery (Image Viewer)
-Browse images from /picture.
-
-MID to open image.
-
-In image view:
-
-UP – rotate clockwise 90°
-
-DN – rotate counter‑clockwise 90°
-
-MID – full refresh
-
-Long‑press MID – exit to gallery
-
-Long‑press MID in gallery – enter image settings (algorithm, contrast, set as cover).
-
-Words (Vocabulary)
-Select a .liwarewords file to open.
-
-In normal mode:
-
-UP/DN – browse words
-
-MID – full refresh
-
-Long press UP/DN – jump‑to (alphabetical search) if sorted alphabetically.
-
-In dictation mode:
-
-MID – reveal the word and mark it as “weak”.
-
-At the last word, DN goes to the review page.
-
-Long‑press MID in word page – enter word settings (sort, start learning, dictation mode, etc.).
-
-Settings
-Accessible from the home menu or by long‑pressing MID in library/reading.
-
-Configurable options:
-
-Screen angle (0° / 180°)
-
-Screen‑off timeout
-
-Auto‑sleep timer
-
-Refresh frequency (performance / quality)
-
-Library style (list / card)
-
-Font size, font family, indentation, page numbers, status bar
-
-Sleep screen mode (white / calendar / cover / clock)
-
-Manual sleep (go to deep sleep)
-
-Time sync (manual)
-
-Check for OTA updates
-
-About device (serial number, firmware version, SD usage, etc.)
-
-File import (starts web‑based sync service)
-
-
-
-
-
-
-
-Liware Electron Reader 固件
-预览版 v1.1 – 开源电子纸阅读器固件
-正式版 v1.2 预计于 2026 年 9 月 发布，届时将带来更多功能与优化。
-
-📖 项目简介
-Liware Electron Reader 是一个基于 ESP32 和 2.9 英寸电子纸（E-ink） 的开源阅读器固件。它支持：
-
-阅读 TXT、Markdown、CSV 等文本文件
-
-图片浏览（JPG/PNG/BMP）
-
-单词学习（.liwarewords 词库）
-
-WiFi 时间同步、OTA 在线更新
-
-深度休眠与低功耗管理
-
-本固件为 纯开源项目，采用 GPL-3.0 许可证，欢迎开发者参与贡献。
-
-✅ 已实现功能
-📚 书库与阅读
-书库扫描：自动扫描 SD 卡 /Novels 目录下的 .txt、.md、.csv 文件
-
-两种显示模式：列表式 / 卡片式（可设置）
-
-排序：按最近阅读时间排序（最近在前）
-
-阅读引擎：
-
-350 页 RAM 缓存窗口（重叠复用，越界重建）
-
-双核索引构建（Core0 处理文件，Core1 刷新屏幕）
-
-支持 目录、快速翻页（步长可调）
-
-字号（12/14/16）、字体（默认/思源黑体/Montserrat）
-
-阅读偏好：首行缩进、页码显示、顶部状态栏内容
-
-进度保存：多重冗余（RTCRAM、EEPROM、SD 卡、SPIFFS 页码表）
-
-🖼️ 图片浏览
-支持格式：JPG、PNG、BMP
-
-显示算法：Floyd-Steinberg 抖动 / 4 级灰度 / 8 级灰度 / 16 级灰度
-
-旋转、缩放、对比度/浓度调节
-
-锁屏封面：可设置任意图片为休眠封面（缓存至 SPIFFS，省电）
-
-📖 单词学习
-支持 .liwarewords 词库（二进制格式，最多 8192 词）
-
-普通浏览 + 背诵模式（隐藏释义，手动露出，标记待掌握）
-
-排序：按文件顺序 / 字母顺序 / 乱序
-
-跳转至：按首字母快速定位（字母排序下）
-
-进度持久化：掌握状态保存至 SD 卡
-
-⚙️ 系统设置
-屏幕角度（0°/180°）
-
-屏幕断电时间（30~120 秒）
-
-自动休眠时间（1~30 分钟）
-
-刷新频次（极速/中档/保守）
-
-时间同步（通过 WiFi 校准 RTC）
-
-OTA 更新（网络下载 / 手机推送）
-
-导入文件（通过局域网网页上传）
-
-关于本机（序列号、版本、SD 容量、MAC、UID）
-
-🌐 网络与 OTA
-WiFi 配网：AP 模式配置，自动保存凭据
-
-NTP 同步：RTC 无效时自动校准
-
-OTA 更新：
-
-网络下载（http 明文，速度快）
-
-手机推送（局域网 POST 固件）
-
-SD 卡本地更新（匹配远程 SHA256 后直接刷写）
-
-💤 低功耗与休眠
-无操作自动断电（EPD 关闭）
-
-深度睡眠（定时唤醒 / 触摸唤醒）
-
-休眠画面可选择：白屏 / 日历 / 封面 / 时钟
-
-❌ 未实现 / 计划中 (v1.2)
-天气（主界面入口，目前提示“功能开发中”）
-
-游戏（主界面入口，目前提示“功能开发中”）
-
-蓝牙音乐（硬件预留，暂不支持，后续 OTA 探索）
-
-更多图片格式（如WEBP）
-
-更丰富的阅读统计（阅读时长、速度等）
-
-云端书库同步（规划中）
-
-🕹️ 操作指南
-设备配有 三个触摸按键（物理位置可能随屏幕旋转而左右/上下互换）：
-
-UP（上）
-
-DN（下）
-
-MID（中间/确认）
-
-基本操作
-操作	功能
-短按 UP/DN	列表/菜单上下移动，翻页（阅读时）
-短按 MID	确认选择，进入子菜单，打开文件
-长按 UP/DN	快速滚动（列表/菜单），快速翻页（阅读时）
-长按 MID	进入/退出设置菜单，返回上一级
-主要页面
-主界面：六个图标（阅读、图库、单词、天气、游戏、设置），UP/DN 选择，MID 进入
-
-书库：UP/DN 选书，MID 打开，长按 MID 进入设置
-
-阅读界面：UP/DN 翻页，长按 UP/DN 弹出快速跳转菜单（含目录、快速翻页等）
-
-设置菜单：可调整所有系统参数，按 MID 进入子选项，长按 MID 退出
-
-🛠️ 编译与烧录
-硬件平台
-主控：ESP32-D0WDQ6-V3 (512KB RAM, 无 PSRAM)
-
-屏幕：2.9 英寸黑白电子纸 (GDEW029T5D, UC8151D) 296×128
-
-触摸：3 个电容按键 (UP=GPIO32, DN=GPIO27, MID=GPIO33)
-
-SD 卡：1-bit SDIO (CLK=14, CMD=15, DAT0=2, CD=37)
-
-RTC：DS1302 (RST=16, DAT=22, CLK=13)
-
-电池：VBUS=34, BAT=35, CHG_STAT=36, FULL_STAT=38
-
-开发环境
-推荐使用 PlatformIO (VS Code 插件)
-
-依赖库（已在 platformio.ini 中声明）：
-
-GxEPD2 (电子屏驱动)
-
-U8g2_for_Adafruit_GFX (字体渲染)
-
-LiwareSmartPrint (自定义排版引擎)
-
-DS1302 (RTC 驱动)
-
-TJpgDec (JPEG 解码)
-
-pngle (PNG 解码)
-
-ArduinoJson (可选，用于配置)
-
-编译步骤
-克隆仓库
-
-用 PlatformIO 打开项目文件夹
-
-根据需要选择屏幕变体（EPD_T5D_PANEL_VARIANT 0 或 1）
-
-编译并上传至 ESP32
-
-📜 许可证
-本项目使用 GNU General Public License v3.0，详情请见 LICENSE 文件。
-
-🤝 贡献指南
-欢迎提交 Issue、Pull Request 或参与讨论。
-请确保代码风格统一，并遵守 行为准则。
-
-📮 联系方式
-项目主页：GitHub
-
-作者邮箱：ycy2130631146@163.com
-
-感谢您的关注与支持！
-期待您在 v1.2 正式版中见证更多精彩功能。
+📮 项目主页：[github.com/LiwareTech/LiwareElectron](https://github.com/LiwareTech/LiwareElectron)  
+📧 联系邮箱：ycy2130631146@163.com

@@ -10,7 +10,7 @@
 //
 // Library: https://github.com/ZinggJM/GxEPD2
 
-#include "GxEPD2_290_T5D.h"
+#include "GxEPD2_290_T5.h"   // 本文件就是 T5D 类的权威定义与实现 (见头文件顶部说明)
 
 // ========================= 屏幕型号特定参数 =========================
 // 如果定义了 WFT0290CZ10，则使用增强型 LUT 和电源配置
@@ -353,7 +353,12 @@ void GxEPD2_290_T5D::_InitDisplay()
   _writeData (HEIGHT >> 8);
   _writeData (HEIGHT & 0xFF);
   _writeCommand(0x50); // VCOM AND DATA INTERVAL SETTING
-  _writeData(0x97);    // WBmode:VBDF 17|D7 VBDW 97 VBDB 57   WBRmode:VBDF F7 VBDW 77 VBDB 37  VBDR B7
+  // ★ VBD[1:0] = 屏外那一圈的边框电压源, 用 setBorderBlack() 切换:
+  //     0x97 → bit1:0 = 11 = VBDW (白边, 原厂默认)
+  //     0x94 → bit1:0 = 00 = VBDB (黑边)
+  //   DDX(5:4)=01 与 VCOM 间隔位(3:2)=01 保持不变。
+  _writeData(_borderBlack ? 0x94 : 0x97);
+  // 备查: WBmode:VBDF 17|D7 VBDW 97 VBDB 57   WBRmode:VBDF F7 VBDW 77 VBDB 37  VBDR B7
 }
 
 // ======================== 部分更新 LUT（根据屏幕型号条件编译） ========================
@@ -569,7 +574,12 @@ void GxEPD2_290_T5D::_Init_Part()
   _writeData(VCOM_VALUE);   // 对于 CZ10 用 0x12，CF19 用 0x08
 
   _writeCommand(0x50);
-  _writeData(0x17);    //WBmode:VBDF 17|D7 VBDW 97 VBDB 57   WBRmode:VBDF F7 VBDW 77 VBDB 37  VBDR B7
+  // ★ 这里是 CDI 的**第二次**写入 (_InitDisplay() 里已经写过一次), 会覆盖边框设置:
+  //   原值 0x17 与 0x97 的 VBD[1:0] 同为 11 (白边), 只差高 6 位。
+  //   所以边框只要改低 2 位即可, 高 6 位保持本函数原本的 0x17 不动, 避免动到
+  //   DDX / VCOM 间隔 (注释里记过"改成 0x97 会使边框发花")。
+  _writeData(_borderBlack ? 0x14 : 0x17);
+  // 备查: WBmode:VBDF 17|D7 VBDW 97 VBDB 57   WBRmode:VBDF F7 VBDW 77 VBDB 37  VBDR B7
 
   _writeCommand(0x20);
   _writeDataPGM(lut_20_vcomDC_partial, sizeof(lut_20_vcomDC_partial));
@@ -599,46 +609,75 @@ void GxEPD2_290_T5D::_Update_Part()
 }
 
 // ======================== 灰度模式扩展 ========================
+// 4G 初始化: 对齐 GxEPD2_4G 库 (GDEW029T5 / UC8151) 的 _InitDisplay() + _Init_4G():
+//   PSR = 0xbf + 0x0d (寄存器 LUT + VCOM to 0V fast), PLL = 0x3a (100Hz),
+//   **不写** 0x82 VCOM_DC (沿用 _Init_Part 的 0x08; 原实现写 VCOM_VALUE=0x12,
+//   电压偏高会把白底推灰)。
+// ★ 另修两处:
+//   1) 配置电源/升压/PLL 之前必须先 _PowerOff(), 否则这些设置被忽略 → 白底推不白;
+//   2) LUT 帧数缩放的循环边界必须是 i+3<n: 用 i<n 时 n=44 会取到 i=43,
+//      写 lut[43..46] 越界破坏栈 —— pct != 100 时必然
+//      "Stack smashing protect failure" 崩溃。
 void GxEPD2_290_T5D::_Init_4G()
 {
-  _InitDisplay();
+  // 从黑白模式首次切入灰度: 只做**一次刷黑**, 不再反复清屏。
+  //   黑态是最确定的复位点, 能彻底盖掉上一帧残留; 随后加长的 4G 帧数
+  //   (_greyScale) 再把白底与灰阶从黑推到目标 —— 白底够不够白由帧数决定,
+  //   所以一次清屏就够, 不需要"刷白/刷黑交替"那种多轮清理。
+  if (!_greyActive)
+  {
+    clearScreenStrong(0x00);   // ★ 刷黑 (而非刷白)
+    _greyActive = true;        // 注意: 必须放在 clearScreenStrong() 之后
+  }
 
-#ifdef ENABLE_POWER_BOOST
-  // 同样加入电源增强配置（与 _Init_Part 一致）
-  _writeCommand(0x01);
+  if (_hibernating) _reset();
+
+  _PowerOff();   // ★ 电源/升压/PLL 必须在断电状态下配置
+
+  _writeCommand(0x01); // POWER SETTING
   _writeData(0x03);
   _writeData(0x00);
   _writeData(0x2b);
   _writeData(0x2b);
   _writeData(0x03);
 
-  _writeCommand(0x06);
+  _writeCommand(0x06); // boost soft start
   _writeData(0x17);
   _writeData(0x17);
   _writeData(0x17);
-
-  _writeCommand(0x30);
-  _writeData(0x3C);
-#endif
 
   _writeCommand(0x00); // panel setting
   _writeData(0xbf);    // LUT from registers
+  _writeData(0x0d);    // VCOM to 0V fast
 
-  // 设置 VCOM（与部分刷新一致）
-  _writeCommand(0x82);
-  _writeData(VCOM_VALUE);
+  _writeCommand(0x30); // PLL setting
+  _writeData(0x3a);    // 100Hz
 
-  // 4G LUT: 基础波形从 PROGMEM 拷出, 帧数字节按浓度缩放
+  _writeCommand(0x61); // resolution setting
+  _writeData(WIDTH);
+  _writeData(HEIGHT >> 8);
+  _writeData(HEIGHT & 0xFF);
+
+  _writeCommand(0x50); // VCOM AND DATA INTERVAL SETTING (CDI: DDX=01)
+  // ★ 与 _Init_Part 一致: VBD[1:0] 控制屏外边框颜色 (0x94=黑边 / 0x97=白边)。
+  //   灰度整屏刷新会重写 CDI, 所以这里也必须跟着走, 否则暗色模式下边框会闪变。
+  _writeData(_borderBlack ? 0x94 : 0x97);
+
+  // 4G LUT: 基础波形从 PROGMEM 拷出, 帧数字节按 "浓度 × 倍率" 缩放
+  //   ★★ _greyScale 是关键 (默认 4) ★★
+  //   原版 4G 表的帧数偏小 → 驱动时长不足 → 白底只能推到浅灰("白推不白")。
+  //   实测: ×2 有改善 / **×4 最好(白纯净、灰阶分明)** / ×6·×8 过驱出颗粒感。
   uint8_t lut[44];
-  uint8_t pct = _greyDensity;
+  const uint16_t pct   = _greyDensity;
+  const uint16_t scale = _greyScale;
   for (int t = 0; t < 5; t++) {
     const unsigned char *src = (t == 0) ? lut_20_vcom0_4G : (t == 1) ? lut_21_ww_4G
                              : (t == 2) ? lut_22_bw_4G : (t == 3) ? lut_23_wb_4G : lut_24_bb_4G;
-    int n = (t == 0) ? 44 : 42;
+    const int n = (t == 0) ? 44 : 42;
     for (int i = 0; i < n; i++) lut[i] = pgm_read_byte(&src[i]);
-    for (int i = 1; i < n; i += 6) {
+    for (int i = 1; i + 3 < n; i += 6) {   // ★ 边界 i+3<n (原 i<n 会越界崩栈)
       for (int k = 0; k < 4; k++) {
-        uint16_t d = (uint16_t)lut[i + k] * pct / 100;
+        uint32_t d = (uint32_t)lut[i + k] * pct / 100 * scale;
         lut[i + k] = (d > 255) ? 255 : (uint8_t)d;
       }
     }
@@ -653,6 +692,12 @@ void GxEPD2_290_T5D::_Init_4G()
 void GxEPD2_290_T5D::setGreyDensity(uint8_t pct)
 {
   _greyDensity = pct;
+}
+
+// LUT 帧数倍率: 1 = 原版表; 4 = 本板实测最佳 (白最纯净、灰阶最分明)
+void GxEPD2_290_T5D::setGreyScale(uint8_t k)
+{
+  _greyScale = (k == 0) ? 1 : k;
 }
 
 void GxEPD2_290_T5D::writeImage_4G(const uint8_t bitmap[], uint8_t bpp, int16_t x, int16_t y, int16_t w, int16_t h, bool invert, bool mirror_y, bool pgm)
@@ -783,11 +828,50 @@ void GxEPD2_290_T5D::refreshGrey()
   _waitWhileBusy("_Update_Grey", full_refresh_time);
 }
 
-void GxEPD2_290_T5D::clearScreenStrong()
+// ======================== 退出灰度模式 ========================
+// ★★ 每个灰度刷新 (writeImage_4G / writeGreyPlanes) 之后都要调一次 ★★
+// ------------------------------------------------------------
+// 根因 (2026-10-18 实测):
+//   · _Init_4G() 把 PSR(0x00) 设成 0xbf = **用寄存器 LUT**, 并把 0x20..0x24
+//     换成灰度波形; setGreyLUT() 更是把 4 个槽的帧数直接写成 0(只留 BB 槽),
+//     最后把 EPD 层的 _using_partial_mode 置成 true。
+//   · 而 writeImage() / writeImageForFullRefresh() / refresh() 的开头全是
+//       if (!_using_partial_mode) _Init_Part();
+//     → 标志已经是 true, 于是 _Init_Part() **不会执行**, PSR 仍是 0xbf,
+//       0x20..0x24 仍是那张灰度 LUT。
+//   · 结果: 之后的黑白局刷/全刷都在用灰度波形跑 —— 帧数为 0 的槽完全不驱动,
+//     新内容画不上去、旧内容也擦不掉, 每刷一次叠一层残影, 屏幕越用越脏。
+//     (4G 档因为 5 张表帧数都非 0, 症状轻得多, 但同样不是标准波形)
+// 本方法只做"复位标志 + 断电", 不写寄存器也不动屏幕内容:
+//   下一次普通刷新会重新 _Init_Part() 把 partial LUT 写回去;
+//   writeImage_4G() / writeGreyPlanes() 是无条件调 _Init_4G() 的, 所以再进灰度
+//   也不会被这次复位影响 (_greyActive 保持 true, 不会多刷一次黑屏)。
+void GxEPD2_290_T5D::endGreyMode()
+{
+  _PowerOff();                  // 与原来各灰度路径末尾的 powerOff() 等价
+  _using_partial_mode = false;  // ★ 关键: 让下次刷新重新初始化 LUT/PSR
+}
+
+// 屏外那一圈的边框颜色 (0x50 CDI 的 VBD[1:0])
+//   on=false → 0x97 VBDW 白边 (原厂默认)
+//   on=true  → 0x94 VBDB 黑边
+// 立即下发一次, 之后 _Init_Full / _Init_Part / _Init_4G 都会沿用 _borderBlack。
+void GxEPD2_290_T5D::setBorderBlack(bool on)
+{
+  _borderBlack = on;
+  if (_hibernating) return;   // 深度睡眠中寄存器不可写; 唤醒后的 _Init_* 会带上新值
+  _writeCommand(0x50);        // VCOM AND DATA INTERVAL SETTING
+  _writeData(_borderBlack ? 0x94 : 0x97);
+}
+
+// OTP LUT 全屏强刷 (value: 0xFF = 白, 0x00 = 黑), 用于清残影。
+//   刷黑比刷白更适合做"灰度前的复位点": 黑态确定、能盖掉上一帧任何残留,
+//   之后白底与灰阶靠加长的 4G 帧数从黑推上去 —— 白够不够白直接由帧数决定。
+void GxEPD2_290_T5D::clearScreenStrong(uint8_t value)
 {
   _Init_Full();
-  _writeScreenBuffer(0x10, 0xFF);
-  _writeScreenBuffer(0x13, 0xFF);
+  _writeScreenBuffer(0x10, value);
+  _writeScreenBuffer(0x13, value);
   _Update_Full();
   _initial_write = true;
 }

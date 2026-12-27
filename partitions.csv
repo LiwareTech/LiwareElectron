@@ -1,10 +1,24 @@
+# ============================================================
 # Liware Electron Lite - 16MB Flash partition table
-# app0 6MB + app1(OTA) 6MB, SPIFFS ~3.875MB, coredump 64KB at end
+# app0 5.5MB + app1(OTA) 5.5MB, SPIFFS 4.875MB, coredump 64KB at end
 # bootloader@0x1000 / partition_table@0x8000 fixed by toolchain (not in this table)
+#
+# 2026-11-05: app 6MB -> 5.5MB (firmware 3.86MB, ~1.82MB headroom left);
+#             SPIFFS 3.875MB -> 4.875MB (0x4E0000).
+#   NOTE: partition table changes require a wired flash once
+#         (pio run -t upload writes bootloader/partition table);
+#         OTA only updates the app, it cannot change partitions.
+#   NOTE: NVS(0x9000) and app0(0x10000) offsets unchanged -> settings and
+#         reading progress are preserved. SPIFFS start moved from 0xC10000
+#         to 0xB10000 (old SPIFFS data is dropped, it was unused anyway).
+#   NOTE: SPIFFS is NOT mounted by the firmware yet (to be added later:
+#         only used when the SD card is not inserted).
+# Keep this file ASCII-only: PlatformIO parses it with the system code page.
+# ============================================================
 # Name,   Type, SubType, Offset,   Size,    Flags
 nvs,      data, nvs,     0x9000,   0x5000,
 otadata,  data, ota,     0xE000,   0x2000,
-app0,     app,  ota_0,   0x10000,  0x600000,
-app1,     app,  ota_1,   0x610000, 0x600000,
-spiffs,   data, spiffs,  0xC10000, 0x3E0000,
+app0,     app,  ota_0,   0x10000,  0x580000,
+app1,     app,  ota_1,   0x590000, 0x580000,
+spiffs,   data, spiffs,  0xB10000, 0x4E0000,
 coredump, data, coredump,0xFF0000, 0x10000,

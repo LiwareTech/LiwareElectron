@@ -73,6 +73,7 @@ class GxEPD2
       GDEW042T2,  Waveshare_4_2_bw = GDEW042T2,
       GDEW042M01,
       GDEY042T81,
+      E042A13A0, // ★ LiwareElectron Gen1: 4.2" 400x300 黑白 (SSD1619 类), 驱动见 src/e042a13a0.cpp
       GYE042A87,
       SE0420NQ04,
       GDEQ0426T82,

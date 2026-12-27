@@ -1,0 +1,15 @@
+{
+  "name": "lua",
+  "version": "5.4.6",
+  "description": "Lua 5.4.6 embedded interpreter (core sources only, lua.c/luac.c excluded)",
+  "license": "MIT",
+  "build": {
+    "srcDir": "src",
+    "flags": [
+      "-DLUA_COMPAT_5_3",
+      "-Wno-unused-parameter",
+      "-Wno-sign-compare",
+      "-Wno-unused-variable"
+    ]
+  }
+}

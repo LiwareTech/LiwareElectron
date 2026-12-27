@@ -13,6 +13,18 @@
 
 #include "GxEPD2_290_GDEY029T94.h"
 
+namespace {
+inline uint8_t _t94ReadByte(const uint8_t* p, bool pgm)
+{
+#if defined(__AVR) || defined(ESP8266) || defined(ESP32)
+  return pgm ? pgm_read_byte(p) : *p;
+#else
+  (void)pgm;
+  return *p;
+#endif
+}
+} // namespace
+
 GxEPD2_290_GDEY029T94::GxEPD2_290_GDEY029T94(int16_t cs, int16_t dc, int16_t rst, int16_t busy) :
   GxEPD2_EPD(cs, dc, rst, busy, HIGH, 10000000, WIDTH, HEIGHT, panel, hasColor, hasPartialUpdate, hasFastPartialUpdate)
 {
@@ -385,4 +397,110 @@ void GxEPD2_290_GDEY029T94::_Update_Part()
   _writeCommand(0x20);
   _waitWhileBusy("_Update_Part", partial_refresh_time);
   _power_is_on = true;
+}
+
+// ======================== 4 灰度（官方 GDEY029T94 方案） ========================
+// 官方例程的 4G 图像约定为 0=白 .. 3=黑，并先取反再写入两个平面；
+// 主固件 g_grey2bpp 约定为 0=黑 .. 3=白（与 T5D 驱动一致），这里换算后：
+//   0x24(平面 1) bit = g 的 bit0，0x26(平面 2) bit = g 的 bit1。
+// 两平面与 OTP 4 灰度波形配合，0x22=0xC7 一次性刷出 4 级灰度。
+void GxEPD2_290_GDEY029T94::_Init_4G()
+{
+  _InitDisplay();                         // SWRESET + 驱动输出/边框/更新控制/温度传感器
+  _waitWhileBusy("_Init_4G_reset", 100);
+
+  // 与官方 EPD_HW_Init_4G 相同的 4G LUT 装载顺序
+  _writeCommand(0x22);                    // Display Update Control 2
+  _writeData(0xB1);
+  _writeCommand(0x20);
+  _waitWhileBusy("_Init_4G_temp", 500);
+
+  _writeCommand(0x1A);                    // 写温度寄存器（官方用 0x5A 选 4G 波形）
+  _writeData(0x5A);
+  _writeData(0x00);
+
+  _writeCommand(0x22);
+  _writeData(0x91);
+  _writeCommand(0x20);
+  _waitWhileBusy("_Init_4G_lut", 500);
+
+  _setPartialRamArea(0, 0, WIDTH, HEIGHT);
+  _initial_write = false;
+}
+
+void GxEPD2_290_GDEY029T94::writeImage_4G(const uint8_t bitmap[], uint8_t bpp, int16_t x, int16_t y, int16_t w, int16_t h, bool invert, bool mirror_y, bool pgm)
+{
+  if (bpp != 2 || x != 0 || y != 0 || w != (int16_t)WIDTH || h != (int16_t)HEIGHT)
+  {
+    Serial.println("[EPD-T94] 4G 仅支持全屏 2bpp (128x296)");
+    return;
+  }
+
+  _Init_4G();
+
+  const int16_t rowBytes = WIDTH / 4;     // 2bpp：每行 32 字节
+  for (uint8_t plane = 0; plane < 2; plane++)
+  {
+    _setPartialRamArea(0, 0, WIDTH, HEIGHT);
+    _writeCommand(plane == 0 ? 0x24 : 0x26);
+    _startTransfer();
+    for (int16_t yy = 0; yy < HEIGHT; yy++)
+    {
+      const int16_t sy = mirror_y ? (HEIGHT - 1 - yy) : yy;
+      const uint8_t* row = bitmap + (size_t)sy * rowBytes;
+      for (int16_t bx = 0; bx < rowBytes; bx += 2)  // 2 个输入字节 → 1 个输出字节
+      {
+        uint8_t out = 0;
+        for (int k = 0; k < 8; k++)
+        {
+          const uint8_t src = _t94ReadByte(row + bx + (k >> 2), pgm);
+          uint8_t g = (src >> (6 - (k & 3) * 2)) & 0x03;
+          if (invert) g ^= 0x03;
+          const uint8_t bit = (plane == 0) ? (uint8_t)(g & 0x01)
+                                           : (uint8_t)((g >> 1) & 0x01);
+          out = (uint8_t)((out << 1) | bit);
+        }
+        _transfer(out);
+      }
+    }
+    _endTransfer();
+  }
+  _initial_write = false;
+}
+
+void GxEPD2_290_GDEY029T94::refreshGrey()
+{
+  _writeCommand(0x22);
+  _writeData(0xC7);                       // 官方 EPD_Update_Fast：4 灰度显示更新
+  _writeCommand(0x20);
+  _waitWhileBusy("_Update_Grey", full_refresh_time);
+  _initial_refresh = false;
+  _initial_write = false;
+  _power_is_on = false;
+}
+
+void GxEPD2_290_GDEY029T94::endGreyMode()
+{
+  // 4G 装载过 90°C 的 OTP 波形；让下一次普通写入重新 _InitDisplay()
+  // （恢复内部温度传感器与标准更新控制），避免后续局刷沿用灰度状态。
+  _using_partial_mode = false;
+  _power_is_on = false;
+  _init_display_done = false;
+}
+
+void GxEPD2_290_GDEY029T94::clearScreenStrong(uint8_t value)
+{
+  clearScreen(value);
+}
+
+void GxEPD2_290_GDEY029T94::setBorderBlack(bool on)
+{
+  (void)on;
+  // T94 边框由 0x3C Border Waveform Control 控制；当前沿用初始化时的 0x05。
+}
+
+void GxEPD2_290_GDEY029T94::setGreyScale(uint8_t k)
+{
+  (void)k;
+  // T94 4G 使用 OTP 4 灰度 LUT，帧数不能像 T5D 那样通过寄存器缩放。
 }
